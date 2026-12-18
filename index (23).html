@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b2a5b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planner">
+<style>
+  :root { --navy:#0b2a5b; --blue:#cfe0f2; --bg:#f4f7fb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--navy); }
+  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:8px; padding:10px 12px; padding-top:calc(10px + env(safe-area-inset-top)); background:#fff; border-bottom:2px solid var(--navy); }
+  header .mid { flex:1; text-align:center; }
+  header .title { font-weight:800; font-size:20px; text-transform:uppercase; letter-spacing:.5px; }
+  #status { font-size:12px; opacity:.7; min-height:15px; }
+  header button { background:var(--navy); color:#fff; border:0; border-radius:8px; width:40px; height:40px; font-size:20px; }
+  .grid { display:grid; grid-template-columns:1fr; gap:12px; padding:12px; padding-bottom:calc(12px + env(safe-area-inset-bottom)); max-width:1300px; margin:auto; }
+  @media (min-width:900px) { .grid { grid-template-columns:1fr 1.2fr 1fr; align-items:start; } }
+  .col { display:flex; flex-direction:column; gap:12px; }
+  .card { background:#fff; border:2px solid var(--navy); border-radius:14px; overflow:hidden; }
+  .card > h2 { margin:0; padding:10px 14px; background:var(--blue); font-size:17px; text-transform:uppercase; }
+  .card > h2 small { display:block; text-transform:none; font-weight:400; font-style:italic; font-size:12px; margin-top:2px; }
+  .body { padding:6px 12px 10px; }
+  .week { border-top:2px solid var(--navy); padding:8px 12px 10px; }
+  .week:first-child { border-top:0; }
+  .pill { display:inline-block; background:var(--blue); border-radius:10px; padding:4px 14px; font-weight:800; text-transform:uppercase; font-size:14px; }
+  .row { display:flex; align-items:center; gap:8px; margin:4px 0; }
+  .row input[type=checkbox] { width:22px; height:22px; accent-color:var(--navy); flex:none; }
+  .row.goal input[type=checkbox] { border-radius:50%; }
+  .row input[type=text] { flex:1; min-width:0; border:0; border-bottom:1px solid #9fb3cf; background:transparent; color:inherit; font-size:16px; padding:6px 2px; outline:none; }
+  .row input[type=text]:focus { border-bottom-color:var(--navy); }
+  .row.done input[type=text] { text-decoration:line-through; opacity:.5; }
+  .x { background:none; border:0; color:#8aa; font-size:20px; padding:0 6px; }
+  .add { background:none; border:1px dashed #9fb3cf; color:var(--navy); border-radius:8px; padding:6px 12px; margin-top:4px; font-size:14px; }
+  .quote { background:var(--blue); border-radius:12px; margin:8px 0 2px; padding:8px 12px; }
+  .quote label { font-style:italic; font-weight:700; font-size:13px; }
+  .quote input { width:100%; border:0; border-bottom:1px solid var(--navy); background:transparent; color:inherit; font-size:16px; padding:6px 0; outline:none; }
+  table { width:100%; border-collapse:collapse; }
+  th { padding:4px; }
+  th input { width:100%; border:1.5px solid var(--navy); border-radius:8px; padding:6px 4px; font-size:12px; text-align:center; background:#fff; color:inherit; }
+  td { text-align:center; border-bottom:1px solid #e3ebf5; padding:3px 0; }
+  td.day { font-weight:800; font-size:12px; width:28px; }
+  td input { width:22px; height:22px; accent-color:var(--navy); }
+  /* settings */
+  #modal { display:none; position:fixed; inset:0; background:rgba(11,42,91,.45); z-index:20; align-items:center; justify-content:center; padding:16px; }
+  #modal.open { display:flex; }
+  #modal .sheet { background:#fff; border:2px solid var(--navy); border-radius:14px; padding:16px; width:100%; max-width:440px; max-height:90vh; overflow:auto; }
+  #modal h3 { margin:0 0 8px; text-transform:uppercase; }
+  #modal label { display:block; font-size:13px; font-weight:700; margin:10px 0 3px; }
+  #modal input[type=text], #modal input[type=password] { width:100%; border:1.5px solid var(--navy); border-radius:8px; padding:9px; font-size:16px; }
+  #modal .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  #modal button { background:var(--navy); color:#fff; border:0; border-radius:8px; padding:10px 14px; font-size:14px; }
+  #modal button.ghost { background:var(--blue); color:var(--navy); }
+  #modal p { font-size:12px; opacity:.8; margin:8px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <button onclick="nav(-1)" aria-label="Previous month">‹</button>
+  <div class="mid"><div class="title" id="monthLbl">…</div><div id="status"></div></div>
+  <button onclick="nav(1)" aria-label="Next month">›</button>
+  <button onclick="openSettings()" aria-label="Settings">⚙</button>
+</header>
+<div class="grid" id="grid"></div>
+
+<div id="modal" onclick="if(event.target===this)closeSettings()">
+  <div class="sheet">
+    <h3>Sync &amp; backup</h3>
+    <label>Sync URL (Apps Script web app)</label>
+    <input type="text" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off" autocomplete="off">
+    <label>Secret token</label>
+    <input type="password" id="cfgToken" autocomplete="off">
+    <div class="btns">
+      <button onclick="saveCfg()">Save &amp; sync</button>
+      <button class="ghost" onclick="sync(true)">Sync now</button>
+    </div>
+    <p id="lastSync"></p>
+    <label>Backup file</label>
+    <div class="btns">
+      <button class="ghost" onclick="exportAll()">Export backup</button>
+      <button class="ghost" onclick="document.getElementById('imp').click()">Import backup</button>
+      <input type="file" id="imp" accept=".json,application/json" hidden onchange="importAll(this)">
+    </div>
+    <p>Everything is stored on this phone first, so the planner works offline. Sync copies it to your Google Sheet when you are online.</p>
+    <div class="btns"><button class="ghost" onclick="closeSettings()">Close</button></div>
+  </div>
+</div>
+
+<script>
+const LS = localStorage;
+let Y = new Date().getFullYear(), M = new Date().getMonth();
+let D = null, saveTimer = null, syncTimer = null, isDirty = false, syncing = false;
+
+const $ = id => document.getElementById(id);
+const keyOf = () => Y + '-' + String(M + 1).padStart(2, '0');
+const daysIn = () => new Date(Y, M + 1, 0).getDate();
+const setStatus = t => $('status').textContent = t;
+const getM = k => { try { return JSON.parse(LS.getItem('plm:' + k)); } catch (e) { return null; } };
+const putM = (k, o) => LS.setItem('plm:' + k, JSON.stringify(o));
+const cfg = () => ({ url: LS.getItem('pl:url') || '', token: LS.getItem('pl:token') || '' });
+
+function blank() {
+  return {
+    todos: [], weeks: [[], [], [], []],
+    goals: Array.from({ length: 5 }, () => ({ t: '', done: false })),
+    quote: '', habits: ['', '', '', ''], track: []
+  };
+}
+function normalise(d) {
+  d = Object.assign(blank(), d || {});
+  const n = daysIn();
+  while (d.track.length < n) d.track.push([0, 0, 0, 0]);
+  d.track = d.track.slice(0, n);
+  return d;
+}
+
+/* ---------- local save ---------- */
+function dirty() {
+  isDirty = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveLocal, 400);
+}
+function saveLocal() {
+  clearTimeout(saveTimer);
+  if (!isDirty || !D) return;
+  putM(keyOf(), { d: D, u: Date.now() });
+  isDirty = false;
+  setStatus('Saved on phone ✓');
+  clearTimeout(syncTimer);
+  if (cfg().url) syncTimer = setTimeout(() => sync(false), 3000);
+}
+function load() {
+  const rec = getM(keyOf());
+  D = normalise(rec ? rec.d : null);
+  render();
+}
+function nav(delta) {
+  saveLocal();
+  M += delta;
+  if (M < 0) { M = 11; Y--; }
+  if (M > 11) { M = 0; Y++; }
+  setStatus('');
+  load();
+}
+
+/* ---------- sync with Google Sheet ---------- */
+async function sync(manual) {
+  const c = cfg();
+  if (!c.url || !c.token) { if (manual) setStatus('Set up sync first'); return; }
+  if (!navigator.onLine) { setStatus('Offline – saved on phone'); return; }
+  if (syncing) return;
+  saveLocal();
+  syncing = true; setStatus('Syncing…');
+  try {
+    const months = {};
+    for (let i = 0; i < LS.length; i++) {
+      const k = LS.key(i);
+      if (k.startsWith('plm:')) months[k.slice(4)] = JSON.parse(LS.getItem(k));
+    }
+    const res = await fetch(c.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: c.token, months })
+    });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || 'Server error');
+    let changedCurrent = false;
+    for (const k in j.months) {
+      const loc = getM(k);
+      if (!loc || j.months[k].u > loc.u) {
+        putM(k, j.months[k]);
+        if (k === keyOf()) changedCurrent = true;
+      }
+    }
+    LS.setItem('pl:lastsync', String(Date.now()));
+    if (changedCurrent && !isDirty) load();
+    setStatus('Synced ✓');
+  } catch (e) {
+    console.error(e);
+    setStatus('Sync failed – data is safe on phone');
+  } finally {
+    syncing = false;
+    showLast();
+  }
+}
+
+/* ---------- settings / backup ---------- */
+function showLast() {
+  const t = Number(LS.getItem('pl:lastsync'));
+  $('lastSync').textContent = t ? 'Last sync: ' + new Date(t).toLocaleString() : 'Not synced yet.';
+}
+function openSettings() {
+  const c = cfg();
+  $('cfgUrl').value = c.url; $('cfgToken').value = c.token;
+  showLast(); $('modal').classList.add('open');
+}
+function closeSettings() { $('modal').classList.remove('open'); }
+function saveCfg() {
+  LS.setItem('pl:url', $('cfgUrl').value.trim());
+  LS.setItem('pl:token', $('cfgToken').value.trim());
+  sync(true);
+}
+function exportAll() {
+  saveLocal();
+  const months = {};
+  for (let i = 0; i < LS.length; i++) {
+    const k = LS.key(i);
+    if (k.startsWith('plm:')) months[k.slice(4)] = JSON.parse(LS.getItem(k));
+  }
+  const blob = new Blob([JSON.stringify({ app: 'planner', months }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'planner-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.append(a); a.click(); a.remove();
+}
+function importAll(inp) {
+  const f = inp.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const j = JSON.parse(r.result);
+      let n = 0;
+      for (const k in j.months) {
+        const loc = getM(k);
+        if (!loc || j.months[k].u > loc.u) { putM(k, j.months[k]); n++; }
+      }
+      load(); setStatus('Imported ' + n + ' month(s)');
+    } catch (e) { setStatus('Import failed'); }
+    inp.value = '';
+  };
+  r.readAsText(f);
+}
+
+/* ---------- UI ---------- */
+function card(title, sub, content) {
+  const c = document.createElement('div');
+  c.className = 'card';
+  c.innerHTML = '<h2>' + title + (sub ? '<small>' + sub + '</small>' : '') + '</h2>';
+  c.append(content);
+  return c;
+}
+function listEl(arr, opts = {}) {
+  const box = document.createElement('div');
+  const draw = () => {
+    box.innerHTML = '';
+    arr.forEach((it, i) => {
+      const r = document.createElement('div');
+      r.className = 'row' + (opts.goal ? ' goal' : '') + (it.done ? ' done' : '');
+      const c = document.createElement('input'); c.type = 'checkbox'; c.checked = it.done;
+      const t = document.createElement('input'); t.type = 'text'; t.value = it.t;
+      c.onchange = () => { it.done = c.checked; r.classList.toggle('done', it.done); dirty(); };
+      t.oninput = () => { it.t = t.value; dirty(); };
+      r.append(c, t);
+      if (!opts.fixed) {
+        const x = document.createElement('button'); x.className = 'x'; x.textContent = '×';
+        x.onclick = () => { arr.splice(i, 1); draw(); dirty(); };
+        r.append(x);
+      }
+      box.append(r);
+    });
+    if (!opts.fixed) {
+      const a = document.createElement('button'); a.className = 'add'; a.textContent = '+ Add';
+      a.onclick = () => {
+        arr.push({ t: '', done: false }); draw(); dirty();
+        const ins = box.querySelectorAll('input[type=text]');
+        ins[ins.length - 1].focus();
+      };
+      box.append(a);
+    }
+  };
+  draw();
+  return box;
+}
+function render() {
+  $('monthLbl').textContent = new Date(Y, M, 1).toLocaleString('en', { month: 'long', year: 'numeric' });
+  const g = $('grid'); g.innerHTML = '';
+
+  const b1 = document.createElement('div'); b1.className = 'body';
+  b1.append(listEl(D.todos));
+  g.append(card('To do’s', 'Add when needed during the month', b1));
+
+  const wk = document.createElement('div');
+  D.weeks.forEach((w, i) => {
+    const s = document.createElement('div'); s.className = 'week';
+    s.innerHTML = '<span class="pill">Week ' + (i + 1) + '</span>';
+    s.append(listEl(w)); wk.append(s);
+  });
+  g.append(card('Weekly to do’s', 'These tasks need to be done at the end of each week', wk));
+
+  const col = document.createElement('div'); col.className = 'col';
+  const b3 = document.createElement('div'); b3.className = 'body';
+  b3.append(listEl(D.goals, { fixed: true, goal: true }));
+  const q = document.createElement('div'); q.className = 'quote';
+  q.innerHTML = '<label>“ Quote of the month:</label>';
+  const qi = document.createElement('input'); qi.value = D.quote;
+  qi.oninput = () => { D.quote = qi.value; dirty(); };
+  q.append(qi); b3.append(q);
+  col.append(card('Monthly goals', 'Aim for 3–5 goals this month', b3));
+
+  const tb = document.createElement('div'); tb.className = 'body';
+  const tbl = document.createElement('table');
+  const head = document.createElement('tr'); head.innerHTML = '<th></th>';
+  D.habits.forEach((h, i) => {
+    const th = document.createElement('th');
+    const inp = document.createElement('input'); inp.value = h; inp.placeholder = 'Habit ' + (i + 1);
+    inp.oninput = () => { D.habits[i] = inp.value; dirty(); };
+    th.append(inp); head.append(th);
+  });
+  tbl.append(head);
+  D.track.forEach((row, d) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td class="day">' + (d + 1) + '</td>';
+    row.forEach((v, h) => {
+      const td = document.createElement('td');
+      const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!v;
+      c.onchange = () => { row[h] = c.checked ? 1 : 0; dirty(); };
+      td.append(c); tr.append(td);
+    });
+    tbl.append(tr);
+  });
+  tb.append(tbl);
+  col.append(card('Daily tracker', 'Aim to complete these 4 habits each day', tb));
+  g.append(col);
+}
+
+/* ---------- start ---------- */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveLocal(); else sync(false);
+});
+window.addEventListener('online', () => sync(false));
+window.addEventListener('pagehide', saveLocal);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+load();
+sync(false);
+</script>
+</body>
+</html>
