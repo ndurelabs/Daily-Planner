@@ -57,6 +57,45 @@
   #modal button { background:var(--navy); color:#fff; border:0; border-radius:8px; padding:10px 14px; font-size:14px; }
   #modal button.ghost { background:var(--blue); color:var(--navy); }
   #modal p { font-size:12px; opacity:.8; margin:8px 0 0; }
+
+  /* Mobile-first dashboard */
+  .grid { display:block; max-width:760px; padding:14px; padding-bottom:calc(20px + env(safe-area-inset-bottom)); }
+  .dashboard { display:flex; flex-direction:column; gap:14px; }
+  .tracker-launch { width:100%; min-height:62px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 16px; border:0; border-radius:15px; background:var(--navy); color:#fff; font-size:17px; font-weight:800; text-align:left; box-shadow:0 3px 10px #0b2a5b18; }
+  .tracker-launch span:last-child { font-size:25px; }
+  .quick-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .tile { min-width:0; min-height:105px; padding:12px 8px; border:2px solid var(--navy); border-radius:13px; background:#fff; color:var(--navy); text-align:center; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; }
+  .tile strong { font-size:clamp(11px,3.2vw,14px); line-height:1.15; text-transform:uppercase; overflow-wrap:anywhere; }
+  .tile .tile-icon { font-size:23px; line-height:1; }
+  .tile small { font-size:11px; opacity:.7; }
+  .view-head { display:flex; align-items:center; gap:10px; margin:0 0 12px; }
+  .back { border:0; border-radius:9px; background:var(--blue); color:var(--navy); font-size:20px; width:40px; height:40px; }
+  .view-head h2 { margin:0; font-size:18px; text-transform:uppercase; }
+  .view-head small { display:block; font-size:12px; font-weight:400; text-transform:none; opacity:.7; }
+  .page-card { background:#fff; border:2px solid var(--navy); border-radius:14px; overflow:hidden; }
+  .page-card > h2 { margin:0; padding:11px 14px; background:var(--blue); font-size:17px; text-transform:uppercase; }
+  .page-card .body { padding:8px 12px 12px; }
+  .tracker-tools { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:12px; }
+  .tracker-tools button, .habit-add { border:1px solid var(--navy); border-radius:9px; background:var(--blue); color:var(--navy); padding:8px 11px; font-weight:700; }
+  .habit-list { display:flex; flex-direction:column; gap:6px; margin:8px 0 12px; }
+  .habit-chip { display:flex; align-items:center; gap:8px; width:100%; min-height:36px; background:#edf3fa; border-radius:10px; padding:5px 10px; font-size:13px; }
+  .habit-chip input[type=text] { flex:1; min-width:0; width:auto !important; max-width:none !important; font-size:14px; }
+  .calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; max-width:100%; }
+  .cal-weekday { text-align:center; font-size:10px; font-weight:800; padding:2px 0 4px; opacity:.65; }
+  .cal-day { border:0; background:#f4f7fb; border-radius:7px; min-width:0; height:clamp(34px,9vw,43px); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:var(--navy); padding:2px; }
+  .cal-day.empty { background:transparent; }
+  .cal-day.selected { outline:2px solid var(--navy); outline-offset:1px; }
+  .cal-day.today .day-number { font-weight:900; text-decoration:underline; }
+  .day-number { font-size:11px; line-height:1; }
+  .habit-ring { width:clamp(18px,5.2vw,25px); height:clamp(18px,5.2vw,25px); border-radius:50%; position:relative; flex:none; }
+  .habit-ring:after { content:''; position:absolute; inset:4px; background:#fff; border-radius:50%; }
+  .day-detail { margin-top:14px; border-top:1px solid #e3ebf5; padding-top:12px; }
+  .day-detail h3 { margin:0 0 7px; font-size:15px; }
+  .habit-check { display:flex; align-items:center; gap:10px; padding:8px 2px; border-bottom:1px solid #edf1f6; font-size:15px; }
+  .habit-check input { width:22px; height:22px; accent-color:#239b62; }
+  .empty-note { padding:12px; font-size:13px; opacity:.7; }
+  @media(min-width:650px) { .quick-tiles { gap:12px; } .tile { min-height:125px; } }
+
 </style>
 </head>
 <body>
@@ -108,7 +147,7 @@ function blank() {
   return {
     todos: [], weeks: [[], [], [], []],
     goals: Array.from({ length: 5 }, () => ({ t: '', done: false })),
-    quote: '', habits: ['', '', '', ''], track: []
+    quote: '', habits: ['', '', '', ''], track: [], trackUsed: []
   };
 }
 function normalise(d) {
@@ -116,6 +155,9 @@ function normalise(d) {
   const n = daysIn();
   while (d.track.length < n) d.track.push([0, 0, 0, 0]);
   d.track = d.track.slice(0, n);
+  d.track = d.track.map(row => { row = Array.isArray(row) ? row.slice(0, d.habits.length) : []; while (row.length < d.habits.length) row.push(0); return row; });
+  d.trackUsed = Array.isArray(d.trackUsed) ? d.trackUsed.slice(0, n) : [];
+  while (d.trackUsed.length < n) d.trackUsed.push(false);
   return d;
 }
 
@@ -142,6 +184,7 @@ function load() {
 function nav(delta) {
   saveLocal();
   M += delta;
+  selectedDay = 1;
   if (M < 0) { M = 11; Y--; }
   if (M > 11) { M = 0; Y++; }
   setStatus('');
@@ -276,56 +319,76 @@ function listEl(arr, opts = {}) {
   draw();
   return box;
 }
+let currentView = 'home';
+let selectedDay = new Date().getDate();
+function openView(v) { currentView = v; render(); window.scrollTo(0,0); }
+function dayKey(d) { return new Date(Y, M, d).toDateString(); }
+function ringStyle(row, day) {
+  const count = D.habits.length;
+  if (!count) return 'background:#dce5ef';
+  const today = new Date();
+  const isPast = new Date(Y, M, day) < new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  const parts = [];
+  for (let h=0; h<count; h++) {
+    const used = !!(D.trackUsed && D.trackUsed[day-1]);
+    const color = row && row[h] ? '#239b62' : (isPast && used ? '#d94b4b' : '#dce5ef');
+    parts.push(color+' '+(h/count*100)+'% '+((h+1)/count*100)+'%');
+  }
+  return 'background:conic-gradient('+parts.join(',')+')';
+}
 function render() {
   $('monthLbl').textContent = new Date(Y, M, 1).toLocaleString('en', { month: 'long', year: 'numeric' });
   const g = $('grid'); g.innerHTML = '';
-
-  const b1 = document.createElement('div'); b1.className = 'body';
-  b1.append(listEl(D.todos));
-  g.append(card('To do’s', 'Add when needed during the month', b1));
-
-  const wk = document.createElement('div');
-  D.weeks.forEach((w, i) => {
-    const s = document.createElement('div'); s.className = 'week';
-    s.innerHTML = '<span class="pill">Week ' + (i + 1) + '</span>';
-    s.append(listEl(w)); wk.append(s);
-  });
-  g.append(card('Weekly to do’s', 'These tasks need to be done at the end of each week', wk));
-
-  const col = document.createElement('div'); col.className = 'col';
-  const b3 = document.createElement('div'); b3.className = 'body';
-  b3.append(listEl(D.goals, { fixed: true, goal: true }));
-  const q = document.createElement('div'); q.className = 'quote';
-  q.innerHTML = '<label>“ Quote of the month:</label>';
-  const qi = document.createElement('input'); qi.value = D.quote;
-  qi.oninput = () => { D.quote = qi.value; dirty(); };
-  q.append(qi); b3.append(q);
-  col.append(card('Monthly goals', 'Aim for 3–5 goals this month', b3));
-
-  const tb = document.createElement('div'); tb.className = 'body';
-  const tbl = document.createElement('table');
-  const head = document.createElement('tr'); head.innerHTML = '<th></th>';
-  D.habits.forEach((h, i) => {
-    const th = document.createElement('th');
-    const inp = document.createElement('input'); inp.value = h; inp.placeholder = 'Habit ' + (i + 1);
-    inp.oninput = () => { D.habits[i] = inp.value; dirty(); };
-    th.append(inp); head.append(th);
-  });
-  tbl.append(head);
-  D.track.forEach((row, d) => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = '<td class="day">' + (d + 1) + '</td>';
-    row.forEach((v, h) => {
-      const td = document.createElement('td');
-      const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!v;
-      c.onchange = () => { row[h] = c.checked ? 1 : 0; dirty(); };
-      td.append(c); tr.append(td);
-    });
-    tbl.append(tr);
-  });
-  tb.append(tbl);
-  col.append(card('Daily tracker', 'Aim to complete these 4 habits each day', tb));
-  g.append(col);
+  if (currentView === 'home') {
+    const dash = document.createElement('div'); dash.className = 'dashboard';
+    const launch = document.createElement('button'); launch.className = 'tracker-launch';
+    launch.innerHTML = '<span>Daily Tracker<small style="display:block;font-size:12px;font-weight:400;opacity:.8;margin-top:3px">Track your habits this month</small></span><span>◷</span>';
+    launch.onclick = () => openView('tracker'); dash.append(launch);
+    const tiles = document.createElement('div'); tiles.className = 'quick-tiles';
+    const tileData = [
+      ['todos','✓','To Do’s',D.todos.filter(x=>x.done).length+'/'+D.todos.length],
+      ['weekly','▦','Weekly To Do’s',D.weeks.flat().filter(x=>x.done).length+'/'+D.weeks.flat().length],
+      ['goals','◎','Monthly Goals',D.goals.filter(x=>x.done).length+'/'+D.goals.length]
+    ];
+    tileData.forEach(([view,ico,label,count])=>{ const b=document.createElement('button'); b.className='tile'; b.innerHTML='<span class="tile-icon">'+ico+'</span><strong>'+label+'</strong><small>'+count+' done</small>'; b.onclick=()=>openView(view); tiles.append(b); });
+    dash.append(tiles); g.append(dash); return;
+  }
+  const titles = {todos:'To Do’s',weekly:'Weekly To Do’s',goals:'Monthly Goals',tracker:'Daily Tracker'};
+  const head=document.createElement('div'); head.className='view-head';
+  const back=document.createElement('button'); back.className='back'; back.textContent='‹'; back.setAttribute('aria-label','Back to dashboard'); back.onclick=()=>openView('home');
+  const heading=document.createElement('h2'); heading.textContent=titles[currentView];
+  const sub=document.createElement('small'); sub.textContent=new Date(Y,M,1).toLocaleString('en',{month:'long',year:'numeric'}); heading.append(sub); head.append(back,heading); g.append(head);
+  if(currentView==='todos') { const b=document.createElement('div'); b.className='body'; b.append(listEl(D.todos)); g.append(card('To do’s','Add tasks for this month',b)); return; }
+  if(currentView==='weekly') { const wk=document.createElement('div'); D.weeks.forEach((w,i)=>{const s=document.createElement('div');s.className='week';const p=document.createElement('span');p.className='pill';p.textContent='Week '+(i+1);s.append(p,listEl(w));wk.append(s);});g.append(card('Weekly to do’s','Tasks to complete each week',wk));return; }
+  if(currentView==='goals') { const b=document.createElement('div');b.className='body';b.append(listEl(D.goals,{fixed:true,goal:true}));const q=document.createElement('div');q.className='quote';q.innerHTML='<label>“ Quote of the month:</label>';const qi=document.createElement('input');qi.value=D.quote;qi.oninput=()=>{D.quote=qi.value;dirty();};q.append(qi);b.append(q);g.append(card('Monthly goals','Aim for 3–5 goals this month',b));return; }
+  if(currentView==='tracker') {
+    const wrap=document.createElement('div'); wrap.className='page-card';
+    const title=document.createElement('h2');title.textContent='Your habits';wrap.append(title);
+    const body=document.createElement('div');body.className='body';
+    const tools=document.createElement('div');tools.className='tracker-tools';
+    const info=document.createElement('span');info.style.fontSize='12px';info.textContent='Set the habits you want to practise this month';
+    const add=document.createElement('button');add.className='habit-add';add.textContent='+ Add habit';add.onclick=()=>{D.habits.push('');D.track.forEach(r=>r.push(0));dirty();render();};tools.append(info,add);body.append(tools);
+    const habits=document.createElement('div');habits.className='habit-list';
+    D.habits.forEach((h,i)=>{const chip=document.createElement('div');chip.className='habit-chip';const inp=document.createElement('input');inp.type='text';inp.value=h;inp.placeholder='Habit '+(i+1);inp.setAttribute('aria-label','Habit '+(i+1));inp.style.width='105px';inp.style.maxWidth='30vw';inp.style.border='0';inp.style.background='transparent';inp.style.color='inherit';inp.oninput=()=>{D.habits[i]=inp.value;dirty();};const del=document.createElement('button');del.type='button';del.textContent='×';del.setAttribute('aria-label','Remove habit');del.style.border='0';del.style.background='transparent';del.style.color='inherit';del.style.fontSize='17px';del.onclick=()=>{D.habits.splice(i,1);D.track.forEach(r=>r.splice(i,1));dirty();render();};chip.append(inp,del);habits.append(chip);});
+    if(!D.habits.length){const note=document.createElement('div');note.className='empty-note';note.textContent='Add a habit to start tracking.';habits.append(note);}body.append(habits);
+    const cal=document.createElement('div');cal.className='calendar';
+    ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(w=>{const el=document.createElement('div');el.className='cal-weekday';el.textContent=w;cal.append(el);});
+    const offset=(new Date(Y,M,1).getDay()+6)%7;
+    for(let i=0;i<offset;i++){const e=document.createElement('div');e.className='cal-day empty';cal.append(e);}
+    const today=new Date();
+    for(let d=1;d<=daysIn();d++){
+      const b=document.createElement('button');b.className='cal-day'+(d===selectedDay?' selected':'')+(Y===today.getFullYear()&&M===today.getMonth()&&d===today.getDate()?' today':'');
+      const n=document.createElement('span');n.className='day-number';n.textContent=d;
+      const ring=document.createElement('span');ring.className='habit-ring';ring.style.cssText=ringStyle(D.track[d-1],d);
+      b.append(n,ring);b.onclick=()=>{selectedDay=d;render();};cal.append(b);
+    }
+    body.append(cal);
+    const detail=document.createElement('div');detail.className='day-detail';
+    const dh=document.createElement('h3');dh.textContent='Habits · '+new Date(Y,M,selectedDay).toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'});detail.append(dh);
+    D.habits.forEach((h,i)=>{const line=document.createElement('label');line.className='habit-check';const c=document.createElement('input');c.type='checkbox';c.checked=!!D.track[selectedDay-1][i];c.onchange=()=>{D.track[selectedDay-1][i]=c.checked?1:0;D.trackUsed[selectedDay-1]=true;dirty();render();};const t=document.createElement('span');t.textContent=h||('Habit '+(i+1));line.append(c,t);detail.append(line);});
+    if(!D.habits.length){const n=document.createElement('p');n.className='empty-note';n.textContent='Add habits above to see them here.';detail.append(n);}
+    body.append(detail);wrap.append(body);g.append(wrap);return;
+  }
 }
 
 /* ---------- start ---------- */
